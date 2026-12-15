@@ -12,7 +12,7 @@ final class HCurlSampler {
 	private HCurlSampler() {}
 
 	// For index i, use the four coefficients of the cubic and its derivative.
-	private static float weight(int i, float t) {
+	static float weight(int i, float t) {
 		switch(i) {
 		case 0: return -0.5f*t*(1-t)*(1-t);
 		case 1: return 1 + t*t*(1.5f*t-2.5f);
@@ -21,7 +21,7 @@ final class HCurlSampler {
 		}
 	}
 
-	private static float derivative(int i, float t) {
+	static float derivative(int i, float t) {
 		switch(i) {
 		case 0: return -0.5f + t*(2-1.5f*t);
 		case 1: return t*(4.5f*t-5);
