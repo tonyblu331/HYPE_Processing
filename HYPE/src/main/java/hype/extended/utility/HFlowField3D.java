@@ -80,4 +80,18 @@ public class HFlowField3D {
 	private static float mix(float a, float b, float t) {
 		return a + (b-a)*t;
 	}
+
+	/**
+	 * Advance a position in grid units with the explicit midpoint method.
+	 * The field stays fixed during the step. Supply a separate scratch vector.
+	 */
+	public PVector stepRK2(PVector position, float dt, PVector scratch) {
+		if(position == scratch) throw new IllegalArgumentException("Use a separate scratch vector");
+		float x = position.x, y = position.y, z = position.z;
+		getVector(x, y, z, scratch);
+		float h = dt * 0.5f;
+		getVector(x + h*scratch.x, y + h*scratch.y, z + h*scratch.z, scratch);
+		position.set(x + dt*scratch.x, y + dt*scratch.y, z + dt*scratch.z);
+		return wrapping ? wrapPosition(position) : position;
+	}
 }
