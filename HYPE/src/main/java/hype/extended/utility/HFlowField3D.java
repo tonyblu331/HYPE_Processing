@@ -80,4 +80,80 @@ public class HFlowField3D {
 	private static float mix(float a, float b, float t) {
 		return a + (b-a)*t;
 	}
+
+	private float[] curlA, curlB;
+
+	/**
+	 * Prepare two independent periodic curls. Smoothing passes set the spatial scale.
+	 * Call once at setup, then call curlFrame for each frame of the loop.
+	 */
+	public HFlowField3D curlNoise(long seed, int passes) {
+		if(passes < 0) throw new IllegalArgumentException("Negative smoothing pass count");
+		java.util.Random random = new java.util.Random(seed);
+		if(curlA == null) {
+			curlA = new float[data.length];
+			curlB = new float[data.length];
+		}
+		// During setup the output buffer doubles as the vector potential.
+		buildCurl(random, passes, curlA);
+		buildCurl(random, passes, curlB);
+		wrapping = true;
+		return curlFrame(0, 1, 1);
+	}
+
+	private void buildCurl(java.util.Random random, int passes, float[] result) {
+		for(int i=0; i<data.length; i++) data[i] = random.nextFloat()*2-1;
+		float[] src = data, dst = result;
+		for(int pass=0; pass<passes; pass++) {
+			stencil(src, dst, false);
+			float[] tmp = src;
+			src = dst;
+			dst = tmp;
+		}
+		if(src != data) System.arraycopy(src, 0, data, 0, data.length);
+		double energy = stencil(data, result, true);
+		if(energy > 0) {
+			float scale = (float)Math.sqrt((data.length/3)/energy);
+			for(int i=0; i<result.length; i++) result[i] *= scale;
+		}
+	}
+
+	// Use the same periodic neighbors for diffusion and the final centered curl.
+	private double stencil(float[] src, float[] dst, boolean curl) {
+		double energy = 0;
+		for(int i=0; i<data.length; i+=3) {
+			int x = i/3 % nx, y = i/3/nx % ny, z = i/3/plane;
+			int l = i + (x == 0 ? nx-1 : -1)*3;
+			int r = i + (x == nx-1 ? 1-nx : 1)*3;
+			int b = i + (y == 0 ? ny-1 : -1)*3*nx;
+			int t = i + (y == ny-1 ? 1-ny : 1)*3*nx;
+			int back = i + (z == 0 ? nz-1 : -1)*3*plane;
+			int front = i + (z == nz-1 ? 1-nz : 1)*3*plane;
+			if(!curl) {
+				for(int c=0; c<3; c++)
+					dst[i+c] = (2*src[i+c]+src[l+c]+src[r+c]+src[b+c]+src[t+c]
+						+src[back+c]+src[front+c])*0.125f;
+				continue;
+			}
+			float vx = (src[t+2]-src[b+2]) - (src[front+1]-src[back+1]);
+			float vy = (src[front]-src[back]) - (src[r+2]-src[l+2]);
+			float vz = (src[r+1]-src[l+1]) - (src[t]-src[b]);
+			dst[i] = vx;
+			dst[i+1] = vy;
+			dst[i+2] = vz;
+			energy += vx*vx + vy*vy + vz*vz;
+		}
+		return energy;
+	}
+
+	/** Rotate between two curls. The field repeats exactly every period frames. */
+	public HFlowField3D curlFrame(int frame, int period, float strength) {
+		if(period <= 0) throw new IllegalArgumentException("Period must be positive");
+		if(curlA == null) throw new IllegalStateException("Call curlNoise first");
+		double angle = 2*Math.PI*Math.floorMod(frame, period)/period;
+		float a = strength*(float)Math.cos(angle);
+		float b = strength*(float)Math.sin(angle);
+		for(int i=0; i<data.length; i++) data[i] = curlA[i]*a + curlB[i]*b;
+		return this;
+	}
 }
