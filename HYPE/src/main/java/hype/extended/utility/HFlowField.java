@@ -156,6 +156,36 @@ public class HFlowField {
         return this;
 	}
 
+	private float[] potential;
+
+	/** Fill the grid with the curl of a noise surface at depth z.
+	 * Strength scales the velocity in grid units. Flat areas stay still.
+	 * Call this instead of update() to animate the curl field.
+	 */
+	public HFlowField generateCurl(float z, float strength) {
+		int stride = cols + 2;
+		int length = stride * (rows + 2);
+		if(potential == null || potential.length != length)
+			potential = new float[length];
+
+		// One extra sample on each side keeps the same centered differences at the edges.
+		for(int row=0; row<rows+2; row++)
+			for(int col=0; col<stride; col++)
+				potential[row*stride+col] = H.app().noise(col*noiseIncX, row*noiseIncY, z);
+
+		float scale = strength * 0.5f;
+		for(int row=0; row<rows; row++) {
+			for(int col=0; col<cols; col++) {
+				int i = (row+1)*stride + col+1;
+				float dx = potential[i+1] - potential[i-1];
+				float dy = potential[i+stride] - potential[i-stride];
+				int cell = row*cols+col;
+				field[cell] = generated[cell].set(dy*scale, -dx*scale, 0);
+			}
+		}
+		return this;
+	}
+
 	public HFlowField generate() {
 		
 		for (int i = 0; i < cols * rows; i++) {
