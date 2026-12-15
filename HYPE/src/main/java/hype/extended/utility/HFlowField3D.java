@@ -21,6 +21,8 @@ public class HFlowField3D {
 	}
 
 	public HFlowField3D set(int x, int y, int z, float vx, float vy, float vz) {
+		if(analytic)
+			throw new IllegalStateException("Cannot set individual velocities in a potential field");
 		if(x < 0 || x >= nx || y < 0 || y >= ny || z < 0 || z >= nz)
 			throw new IndexOutOfBoundsException();
 		int i = 3 * (x + nx*y + plane*z);
@@ -30,10 +32,12 @@ public class HFlowField3D {
 		return this;
 	}
 
-	private boolean wrapping;
+	private boolean wrapping, analytic;
 
 	/** Repeat the volume across all axes. The periods are the three grid dimensions. */
 	public HFlowField3D wrap(boolean enabled) {
+		if(analytic && !enabled)
+			throw new IllegalStateException("Analytic curl requires a periodic volume");
 		wrapping = enabled;
 		return this;
 	}
@@ -58,6 +62,7 @@ public class HFlowField3D {
 		x = coordinate(x, nx);
 		y = coordinate(y, ny);
 		z = coordinate(z, nz);
+		if(analytic) return HCurlSampler.sample(data, nx, ny, nz, x, y, z, target);
 		int ix = (int)x, iy = (int)y, iz = (int)z;
 		int i = 3 * (ix + nx*iy + plane*iz);
 		int dx = ix+1 < nx ? 3 : (wrapping ? -3*ix : 0);
@@ -88,7 +93,22 @@ public class HFlowField3D {
 	 * Call once at setup, then call curlFrame for each frame of the loop.
 	 */
 	public HFlowField3D curlNoise(long seed, int passes) {
+		return prepareCurl(seed, passes, false);
+	}
+
+	/**
+	 * Interpolate a periodic potential and take its curl analytically.
+	 * At lattice points this matches curlNoise up to rounding. Between
+	 * them the interpolant has zero divergence inside each cell. Use
+	 * curlNoise to return to editable, trilinear velocities.
+	 */
+	public HFlowField3D analyticCurlNoise(long seed, int passes) {
+		return prepareCurl(seed, passes, true);
+	}
+
+	private HFlowField3D prepareCurl(long seed, int passes, boolean analytic) {
 		if(passes < 0) throw new IllegalArgumentException("Negative smoothing pass count");
+		this.analytic = analytic;
 		java.util.Random random = new java.util.Random(seed);
 		if(curlA == null) {
 			curlA = new float[data.length];
@@ -114,7 +134,13 @@ public class HFlowField3D {
 		double energy = stencil(data, result, true);
 		if(energy > 0) {
 			float scale = (float)Math.sqrt((data.length/3)/energy);
-			for(int i=0; i<result.length; i++) result[i] *= scale;
+			// The stencil uses differences two grid units apart. Catmull-Rom
+			// derivatives at the knots divide those differences by two.
+			if(analytic) {
+				for(int i=0; i<result.length; i++) result[i] = data[i]*(2*scale);
+			} else {
+				for(int i=0; i<result.length; i++) result[i] *= scale;
+			}
 		}
 	}
 
