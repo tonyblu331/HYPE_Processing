@@ -68,19 +68,6 @@ public class HFlowField3D {
 			channel(i+1,dx,dy,dz,u,v,w), channel(i+2,dx,dy,dz,u,v,w));
 	}
 
-	private float channel(int i, int dx, int dy, int dz, float u, float v, float w) {
-		float a = mix(data[i], data[i+dx], u);
-		float b = mix(data[i+dy], data[i+dy+dx], u);
-		i += dz;
-		float c = mix(data[i], data[i+dx], u);
-		float d = mix(data[i+dy], data[i+dy+dx], u);
-		return mix(mix(a,b,v), mix(c,d,v), w);
-	}
-
-	private static float mix(float a, float b, float t) {
-		return a + (b-a)*t;
-	}
-
 	/**
 	 * Advance a position in grid units with the explicit midpoint method.
 	 * The field stays fixed during the step. Supply a separate scratch vector.
@@ -93,5 +80,18 @@ public class HFlowField3D {
 		getVector(x + h*scratch.x, y + h*scratch.y, z + h*scratch.z, scratch);
 		position.set(x + dt*scratch.x, y + dt*scratch.y, z + dt*scratch.z);
 		return wrapping ? wrapPosition(position) : position;
+	}
+
+	private float channel(int i, int dx, int dy, int dz, float u, float v, float w) {
+		float a = mix(data[i], data[i+dx], u);
+		float b = mix(data[i+dy], data[i+dy+dx], u);
+		i += dz;
+		float c = mix(data[i], data[i+dx], u);
+		float d = mix(data[i+dy], data[i+dy+dx], u);
+		return mix(mix(a,b,v), mix(c,d,v), w);
+	}
+
+	private static float mix(float a, float b, float t) {
+		return a + (b-a)*t;
 	}
 }
