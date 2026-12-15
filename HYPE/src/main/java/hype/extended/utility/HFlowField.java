@@ -130,6 +130,23 @@ public class HFlowField {
         return this;
 	}
 	
+	/** Move the noise coordinates around a circle. Frames 0 and period
+	 * match exactly. The radius is in noise units. This does not advance update().
+	 */
+	public HFlowField generateLoop(int frame, int period, float radius) {
+		if(period <= 0) throw new IllegalArgumentException("period must be positive");
+		float angle = PConstants.TWO_PI * (Math.floorMod(frame, period) / (float)period);
+		float offsetX = radius * (1 + cos(angle));
+		float offsetY = radius * (1 + sin(angle));
+		for(int i=0; i<field.length; i++) {
+			float nx = (i % cols) * noiseIncX + offsetX;
+			float ny = (i / cols) * noiseIncY + offsetY;
+			float theta = H.app().noise(nx, ny, noiseZ) * PConstants.TWO_PI;
+			field[i] = generated[i].set(cos(theta), sin(theta), 0);
+		}
+		return this;
+	}
+
 	public HFlowField regenerate() {
 		// Reseed noise so we get a new flow field every time
 		H.app().noiseSeed((int)H.app().random(10000));
