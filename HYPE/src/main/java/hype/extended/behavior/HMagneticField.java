@@ -117,6 +117,14 @@ public class HMagneticField extends HBehavior {
 		return new PVector(force.x, force.y);
 	}
 
+	/** Add the scaled magnetic force to an existing velocity, leaving z unchanged.
+	 * A negative weight reverses the force.
+	 */
+	public PVector addForce(float x, float y, float weight, PVector velocity) {
+		sumForce(x, y);
+		return velocity.add(force.x * weight, force.y * weight, 0);
+	}
+
 	// adds up the pull of every pole at x, y into `force`
 	private void sumForce(float x, float y) {
 		int poleCount = poles.size();
