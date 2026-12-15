@@ -7,17 +7,23 @@ import processing.core.PVector;
  * locations. Sample between them with trilinear interpolation.
  */
 public class HFlowField3D {
-	private final int nx, ny, nz, plane;
+	private final int nx, ny, nz, plane, components;
 	private final float[] data;
 
 	public HFlowField3D(int columns, int rows, int layers) {
+		this(columns, rows, layers, 0);
+	}
+
+	// Optional samplers can reserve space for periodic neighbors in the same buffers.
+	HFlowField3D(int columns, int rows, int layers, int padding) {
 		if(columns < 1 || rows < 1 || layers < 1)
 			throw new IllegalArgumentException("Each dimension must be positive");
 		nx = columns;
 		ny = rows;
 		nz = layers;
 		plane = Math.multiplyExact(nx, ny);
-		data = new float[Math.multiplyExact(Math.multiplyExact(plane, nz), 3)];
+		components = Math.multiplyExact(Math.multiplyExact(plane, nz), 3);
+		data = new float[Math.addExact(components, padding)];
 	}
 
 	public HFlowField3D set(int x, int y, int z, float vx, float vy, float vz) {
@@ -62,7 +68,7 @@ public class HFlowField3D {
 		x = coordinate(x, nx);
 		y = coordinate(y, ny);
 		z = coordinate(z, nz);
-		if(analytic) return HCurlSampler.sample(data, nx, ny, nz, x, y, z, target);
+		if(analytic) return samplePotential(data, nx, ny, nz, x, y, z, target);
 		int ix = (int)x, iy = (int)y, iz = (int)z;
 		int i = 3 * (ix + nx*iy + plane*iz);
 		int dx = ix+1 < nx ? 3 : (wrapping ? -3*ix : 0);
@@ -85,6 +91,14 @@ public class HFlowField3D {
 	private static float mix(float a, float b, float t) {
 		return a + (b-a)*t;
 	}
+
+	PVector samplePotential(float[] potential, int cols, int rows, int layers,
+			float x, float y, float z, PVector target) {
+		return HCurlSampler.sample(potential, cols, rows, layers, x, y, z, target);
+	}
+
+	// Called once for each normalized potential, before any animation frames.
+	void preparePotential(float[] potential, int cols, int rows, int layers) {}
 
 	private float[] curlA, curlB;
 
@@ -117,12 +131,16 @@ public class HFlowField3D {
 		// During setup the output buffer doubles as the vector potential.
 		buildCurl(random, passes, curlA);
 		buildCurl(random, passes, curlB);
+		if(analytic) {
+			preparePotential(curlA, nx, ny, nz);
+			preparePotential(curlB, nx, ny, nz);
+		}
 		wrapping = true;
 		return curlFrame(0, 1, 1);
 	}
 
 	private void buildCurl(java.util.Random random, int passes, float[] result) {
-		for(int i=0; i<data.length; i++) data[i] = random.nextFloat()*2-1;
+		for(int i=0; i<components; i++) data[i] = random.nextFloat()*2-1;
 		float[] src = data, dst = result;
 		for(int pass=0; pass<passes; pass++) {
 			stencil(src, dst, false);
@@ -130,16 +148,16 @@ public class HFlowField3D {
 			src = dst;
 			dst = tmp;
 		}
-		if(src != data) System.arraycopy(src, 0, data, 0, data.length);
+		if(src != data) System.arraycopy(src, 0, data, 0, components);
 		double energy = stencil(data, result, true);
 		if(energy > 0) {
-			float scale = (float)Math.sqrt((data.length/3)/energy);
+			float scale = (float)Math.sqrt((components/3)/energy);
 			// The stencil uses differences two grid units apart. Catmull-Rom
 			// derivatives at the knots divide those differences by two.
 			if(analytic) {
-				for(int i=0; i<result.length; i++) result[i] = data[i]*(2*scale);
+				for(int i=0; i<components; i++) result[i] = data[i]*(2*scale);
 			} else {
-				for(int i=0; i<result.length; i++) result[i] *= scale;
+				for(int i=0; i<components; i++) result[i] *= scale;
 			}
 		}
 	}
@@ -147,7 +165,7 @@ public class HFlowField3D {
 	// Use the same periodic neighbors for diffusion and the final centered curl.
 	private double stencil(float[] src, float[] dst, boolean curl) {
 		double energy = 0;
-		for(int i=0; i<data.length; i+=3) {
+		for(int i=0; i<components; i+=3) {
 			int x = i/3 % nx, y = i/3/nx % ny, z = i/3/plane;
 			int l = i + (x == 0 ? nx-1 : -1)*3;
 			int r = i + (x == nx-1 ? 1-nx : 1)*3;
@@ -179,7 +197,8 @@ public class HFlowField3D {
 		double angle = 2*Math.PI*Math.floorMod(frame, period)/period;
 		float a = strength*(float)Math.cos(angle);
 		float b = strength*(float)Math.sin(angle);
-		for(int i=0; i<data.length; i++) data[i] = curlA[i]*a + curlB[i]*b;
+		int count = analytic ? data.length : components;
+		for(int i=0; i<count; i++) data[i] = curlA[i]*a + curlB[i]*b;
 		return this;
 	}
 }
