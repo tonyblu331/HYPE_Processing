@@ -30,16 +30,39 @@ public class HFlowField3D {
 		return this;
 	}
 
-	/** Fill the supplied vector. Coordinates outside the grid clamp to its edges. */
+	private boolean wrapping;
+
+	/** Repeat the volume across all axes. The periods are the three grid dimensions. */
+	public HFlowField3D wrap(boolean enabled) {
+		wrapping = enabled;
+		return this;
+	}
+
+	private static float periodic(float x, int size) {
+		if(x >= 0 && x < size) return x;
+		x %= size;
+		if(x < 0) x += size;
+		return x == size ? 0 : x;
+	}
+
+	public PVector wrapPosition(PVector p) {
+		return p.set(periodic(p.x, nx), periodic(p.y, ny), periodic(p.z, nz));
+	}
+
+	private float coordinate(float value, int size) {
+		return wrapping ? periodic(value, size) : Math.max(0, Math.min(size-1, value));
+	}
+
+	/** Fill the supplied vector. Coordinates clamp to the edges unless wrapping is enabled. */
 	public PVector getVector(float x, float y, float z, PVector target) {
-		x = Math.max(0, Math.min(nx-1, x));
-		y = Math.max(0, Math.min(ny-1, y));
-		z = Math.max(0, Math.min(nz-1, z));
+		x = coordinate(x, nx);
+		y = coordinate(y, ny);
+		z = coordinate(z, nz);
 		int ix = (int)x, iy = (int)y, iz = (int)z;
 		int i = 3 * (ix + nx*iy + plane*iz);
-		int dx = ix+1 < nx ? 3 : 0;
-		int dy = iy+1 < ny ? 3*nx : 0;
-		int dz = iz+1 < nz ? 3*plane : 0;
+		int dx = ix+1 < nx ? 3 : (wrapping ? -3*ix : 0);
+		int dy = iy+1 < ny ? 3*nx : (wrapping ? -3*nx*iy : 0);
+		int dz = iz+1 < nz ? 3*plane : (wrapping ? -3*plane*iz : 0);
 		float u = x-ix, v = y-iy, w = z-iz;
 		return target.set(channel(i,dx,dy,dz,u,v,w),
 			channel(i+1,dx,dy,dz,u,v,w), channel(i+2,dx,dy,dz,u,v,w));
